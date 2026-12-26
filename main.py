@@ -188,8 +188,8 @@ def kb_main_menu():
 
 def kb_cities():
     b = InlineKeyboardBuilder()
-    for city in CITIES:
-        b.button(text=city, callback_data=f"city:{city}")
+    for idx, city in enumerate(CITIES.keys()):
+        b.button(text=city, callback_data=f"city:{idx}")
     b.button(text="⬅️ Назад", callback_data="menu:back")
     b.adjust(2)
     return b.as_markup()
@@ -197,18 +197,18 @@ def kb_cities():
 
 def kb_districts(city: str):
     b = InlineKeyboardBuilder()
-    for d in CITIES.get(city, []):
-        b.button(text=d, callback_data=f"district:{city}:{d}")
+    city_idx = list(CITIES.keys()).index(city)
+    for d_idx, d in enumerate(CITIES.get(city, [])):
+        b.button(text=d, callback_data=f"district:{city_idx}:{d_idx}")
     b.button(text="⬅️ Назад", callback_data="menu:catalog")
     b.adjust(2)
     return b.as_markup()
-
 
 def kb_products(city: str):
     b = InlineKeyboardBuilder()
     for pid, p in PRODUCTS.items():
         b.button(text=f"{p['name']} — {p['price']} ₽", callback_data=f"product:{pid}")
-    b.button(text="⬅️ Назад", callback_data=f"city:{city}")
+    b.button(text="⬅️ Назад", callback_data=f"city:{list(CITIES.keys()).index(city)}")
     b.adjust(1)
     return b.as_markup()
 
@@ -262,10 +262,8 @@ async def cb_catalog(cq: CallbackQuery, state: FSMContext) -> None:
 
 @router.callback_query(F.data.startswith("city:"), CatalogFSM.choosing_city)
 async def cb_city(cq: CallbackQuery, state: FSMContext) -> None:
-    city = cq.data.split(":", 1)[1]
-    if city not in CITIES:
-        await cq.answer("Город не найден.", show_alert=True)
-        return
+    idx = int(cq.data.split(":")[1])
+    city = list(CITIES.keys())[idx]
     await state.update_data(city=city)
     await state.set_state(CatalogFSM.choosing_district)
     await cq.message.edit_text(
@@ -277,12 +275,10 @@ async def cb_city(cq: CallbackQuery, state: FSMContext) -> None:
 
 @router.callback_query(F.data.startswith("district:"), CatalogFSM.choosing_district)
 async def cb_district(cq: CallbackQuery, state: FSMContext) -> None:
-    parts = cq.data.split(":", 2)
-    if len(parts) != 3:
-        await cq.answer("Некорректные данные.", show_alert=True)
-        return
-    _, city, district = parts
-    await state.update_data(district=district)
+    _, city_idx, d_idx = cq.data.split(":")
+    city = list(CITIES.keys())[int(city_idx)]
+    district = CITIES[city][int(d_idx)]
+    await state.update_data(city=city, district=district)
     await state.set_state(CatalogFSM.choosing_product)
     await cq.message.edit_text(
         f"🏙 {city}\n📍 {district}\n\n🛍 Выберите товар:",
